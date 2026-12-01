@@ -52,7 +52,7 @@ Local logs, screenshots and synthetic profiles are under the ignored directory
 | Native WebKitGTK renderer | 60 state/theme/scale cases passed at device pixel ratio 1, and again at 2 |
 | Packaged executable, idle pill | 20 drags, held pause, focus, deferred resize, hide/show, restart and preset passed |
 | Packaged executable, idle icon at 90%, rounded-corners extension active | No visible surrounding frame; utility type, movement, no-focus and 20 drags verified; resize/hide/show passed; existing restart offset reproduced |
-| Installed Ubuntu package | Replaced 0.5.0 locally, restarted and verified the matching executable hash, a compact 47 × 40 idle window, utility type, move permission and no-focus policy |
+| Installed Ubuntu package, before scrollbar follow-up | Replaced 0.5.0 locally, restarted and verified the matching executable hash, a compact 47 × 40 idle window, utility type, move permission and no-focus policy |
 | Windows GNU cross-check, without default features | Passed; native Windows runtime not exercised |
 | Formatting and syntax | Rust formatting, Python/JS syntax and diff checks passed |
 
@@ -67,9 +67,13 @@ All cases verify surrounding surfaces and the fills/borders of visible buttons.
 
 The native package test runs the executable extracted from
 `src-tauri/target/release/bundle/deb/Murmur_0.5.1_amd64.deb`, not a development server.
-After isolated testing, the package replaced the local 0.5.0 installation and
+After isolated testing, the initial fix replaced the local 0.5.0 installation and
 Murmur was restarted. Live window properties and a screenshot confirmed the
-compact waveform without the surrounding frame. No release was published.
+compact waveform without the surrounding frame. The installed executable hash
+was `ef01b28023602027fed9cbc88d8c06ead73aaaefe9024d2106a56bf60854af09`.
+The scrollbar follow-up was subsequently rebuilt and tested; its hashes below
+identify that final package, not the earlier installed build. No release was
+published.
 
 Package SHA-256:
 `483eefcf027cef14f8821f5da055f0b06d17b687e2d445290a62dab9eef08604`
