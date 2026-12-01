@@ -69,6 +69,7 @@ fn setup(app: &mut tauri::App) -> anyhow::Result<()> {
     let overlay_view = handle
         .get_webview_window("overlay")
         .ok_or_else(|| anyhow::anyhow!("Overlay webview unavailable"))?;
+    overlay::prepare(&overlay_view)?;
     // An unsupported WebView2 runtime is an explicit result, never a silent "enabled".
     #[cfg(windows)]
     match wry::host_input_processing_applied("overlay") {
