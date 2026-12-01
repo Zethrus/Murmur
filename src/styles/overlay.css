@@ -1,7 +1,8 @@
 body[data-window="overlay"] { background: var(--overlay-canvas-bg); overflow: hidden; color: var(--text); }
 body[data-window="overlay"] #app { height: var(--viewport-height); display: flex; align-items: flex-end; justify-content: center; padding: var(--overlay-canvas-padding); pointer-events: none; }
 body[data-window="overlay"] #app[data-position="top-center"] { align-items: flex-start; }
-.pill { pointer-events: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--pill-preview-gap); min-height: var(--pill-h); width: var(--pill-compact-w); max-width: var(--pill-max-w); padding: var(--pill-inset); border-radius: var(--pill-radius); border: var(--pill-border); background: var(--overlay-bg); -webkit-backdrop-filter: blur(var(--overlay-blur)) saturate(var(--overlay-tint)); backdrop-filter: blur(var(--overlay-blur)) saturate(var(--overlay-tint)); box-shadow: var(--pill-shadow); transform: scale(var(--overlay-scale)); transform-origin: bottom center; font-size: var(--pill-label-size); font-weight: var(--pill-weight); transition: var(--pill-transition); flex-shrink: 0; text-align: center; user-select: none; }
+/* Overlay surfaces stay transparent; only the action buttons have chrome. */
+.pill { pointer-events: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--pill-preview-gap); min-height: var(--pill-h); width: var(--pill-compact-w); max-width: var(--pill-max-w); padding: var(--pill-inset); border-radius: var(--pill-radius); transform: scale(var(--overlay-scale)); transform-origin: bottom center; font-size: var(--pill-label-size); font-weight: var(--pill-weight); transition: var(--pill-transition); flex-shrink: 0; text-align: center; user-select: none; }
 [data-position="top-center"] .pill { transform-origin: top center; }
 [data-busy="true"] .pill { pointer-events: none; opacity: var(--overlay-busy-opacity); }
 .pill-state { display: flex; align-items: center; justify-content: center; gap: var(--pill-state-gap); max-width: var(--layout-full); min-height: var(--bar-h); }
@@ -20,7 +21,7 @@ body[data-window="overlay"] #app[data-position="top-center"] { align-items: flex
 [data-state="idle"] .pill { width: var(--pill-min-w); }
 /* Idle icon: only the app-icon bars, no pill chrome. The whole glyph is the drag handle. Must follow the idle width rule. */
 body[data-window="overlay"] #app[data-idle="icon"] { padding: var(--idle-icon-canvas-padding); }
-[data-idle="icon"] .pill { width: auto; min-height: 0; padding: var(--idle-icon-inset); background: none; border: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; opacity: var(--idle-icon-opacity); cursor: grab; transition: opacity var(--overlay-button-motion); }
+[data-idle="icon"] .pill { width: auto; min-height: 0; padding: var(--idle-icon-inset); opacity: var(--idle-icon-opacity); cursor: grab; transition: opacity var(--overlay-button-motion); }
 [data-idle="icon"] .pill:hover { opacity: var(--idle-icon-hover-opacity); }
 [data-idle="icon"][data-dragging="true"] .pill { cursor: grabbing; }
 [data-idle="icon"] .drag-handle, [data-idle="icon"] .indicator, [data-idle="icon"] .pill-label, [data-idle="icon"] .preview { display: none; }
@@ -40,7 +41,7 @@ body[data-window="overlay"] #app[data-idle="icon"] { padding: var(--idle-icon-ca
 #app:not([data-enhance="none"]) .pill:has(.suggestion:not([hidden])) { width: var(--suggestion-w); min-width: var(--suggestion-min-w); max-width: var(--suggestion-w); border-radius: var(--suggestion-radius); align-items: stretch; }
 .suggestion-title { margin: 0; font-size: var(--suggestion-title-size); font-weight: var(--suggestion-title-weight); letter-spacing: var(--suggestion-title-tracking); color: var(--text-muted); text-transform: uppercase; }
 [data-enhance="notice"] .suggestion-title, [data-enhance="loading"] .suggestion-title, [data-enhance="rewriting"] .suggestion-title { display: none; }
-.suggestion-text { margin: 0; max-height: var(--suggestion-text-max-h); overflow: auto; padding: var(--suggestion-text-inset); border-radius: var(--suggestion-text-radius); background: var(--suggestion-text-bg); font-size: var(--suggestion-text-size); font-weight: var(--body-weight); line-height: var(--suggestion-text-height); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.suggestion-text { margin: 0; max-height: var(--suggestion-text-max-h); overflow: auto; padding: var(--suggestion-text-inset); border-radius: var(--suggestion-text-radius); font-size: var(--suggestion-text-size); font-weight: var(--body-weight); line-height: var(--suggestion-text-height); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .suggestion-message { margin: 0; font-size: var(--suggestion-message-size); color: var(--text-muted); font-weight: var(--body-weight); }
 [data-enhance="loading"] .suggestion-message, [data-enhance="rewriting"] .suggestion-message { animation: pulse var(--pulse-duration) infinite alternate; }
 .suggestion-actions { display: flex; justify-content: flex-end; gap: var(--suggestion-actions-gap); }
@@ -49,7 +50,9 @@ body[data-window="overlay"] #app[data-idle="icon"] { padding: var(--idle-icon-ca
 .held { display: flex; flex-direction: column; gap: var(--suggestion-gap); width: var(--layout-full); min-width: 0; text-align: left; }
 #app[data-held="true"] .pill:has(.held:not([hidden])) { width: var(--suggestion-w); min-width: var(--suggestion-min-w); max-width: var(--suggestion-w); border-radius: var(--suggestion-radius); align-items: stretch; }
 .held-title { margin: 0; font-size: var(--suggestion-title-size); font-weight: var(--suggestion-title-weight); letter-spacing: var(--suggestion-title-tracking); color: var(--text-muted); text-transform: uppercase; }
-.held-text { margin: 0; max-height: var(--suggestion-text-max-h); overflow: auto; padding: var(--suggestion-text-inset); border-radius: var(--suggestion-text-radius); background: var(--suggestion-text-bg); font-size: var(--suggestion-text-size); font-weight: var(--body-weight); line-height: var(--suggestion-text-height); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.held-text { margin: 0; max-height: var(--suggestion-text-max-h); overflow: auto; padding: var(--suggestion-text-inset); border-radius: var(--suggestion-text-radius); font-size: var(--suggestion-text-size); font-weight: var(--body-weight); line-height: var(--suggestion-text-height); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+body[data-window="overlay"] :is(.suggestion-text, .held-text) { scrollbar-color: var(--border) var(--overlay-canvas-bg); }
+body[data-window="overlay"] :is(.suggestion-text, .held-text)::-webkit-scrollbar-track { background: var(--overlay-canvas-bg); }
 .held-origin, .held-message { margin: 0; font-size: var(--suggestion-message-size); color: var(--text-muted); font-weight: var(--body-weight); }
 .held-actions { display: flex; justify-content: flex-end; gap: var(--suggestion-actions-gap); }
 .overlay-button { min-height: var(--overlay-button-h); padding: var(--overlay-button-inset); border-radius: var(--overlay-button-radius); border: var(--control-border); background: var(--surface-raised); font-size: var(--overlay-button-size); font-weight: var(--overlay-button-weight); cursor: pointer; transition: border-color var(--overlay-button-motion), background var(--overlay-button-motion); }

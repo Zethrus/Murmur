@@ -195,6 +195,7 @@ interface Commands {
   insert_held: [{ heldId: string }, void]; copy_held: [{ heldId: string }, void]; discard_held: [{ heldId: string }, void];
   get_overlay_snapshot: [undefined, OverlaySnapshot];
   reset_overlay_position: [undefined, void];
+  // Every attempt, including retries, advances the revision; failed revisions are still consumed.
   set_overlay_size: [{ width: number; height: number; layoutRevision: number; layoutInstance: string }, void];
   qa_overlay_drag_probe: [{ probe: QaOverlayDragProbe }, boolean];
   // Flipper companion (see companion/protocol.md).

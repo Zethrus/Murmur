@@ -425,7 +425,7 @@ pub mod tests {
         trust::testkeys::Signer,
     };
     use serde_json::{json, Value};
-    use std::time::{Duration, SystemTime};
+    use std::time::Duration;
 
     pub fn bytes(value: &Value) -> Vec<u8> {
         serde_json::to_vec(value).unwrap()
@@ -442,7 +442,8 @@ pub mod tests {
     const NOW: u64 = 1_794_000_000; // 2026-11-06
 
     fn signer() -> Signer {
-        Signer::new(SystemTime::now() - Duration::from_secs(400 * 86_400), 3650)
+        // Certificate timestamps must share the manifest fixture's clock.
+        Signer::new(trust::unix(NOW) - Duration::from_secs(400 * 86_400), 3650)
     }
     fn sign_at(signer: &Signer, data: &[u8], at: u64) -> Vec<u8> {
         signer.sign_at(
@@ -562,7 +563,7 @@ pub mod tests {
             (Source::Cached, 9)
         );
         // Signed by a stranger: refused, nothing trusted.
-        let stranger = Signer::new(SystemTime::now() - Duration::from_secs(86_400), 30);
+        let stranger = Signer::new(trust::unix(NOW) - Duration::from_secs(86_400), 30);
         let other = bytes(&manifest(10, vec![]));
         assert!(verify(&root, None, &other, &sign_at(&stranger, &other, NOW)).is_err());
         let _ = fs::remove_dir_all(d);
@@ -755,15 +756,16 @@ pub mod tests {
     #[test]
     fn older_certificate_cannot_undo_a_subkey_revocation() {
         let day = Duration::from_secs(86_400);
+        let now = trust::unix(NOW);
         let mut signer = signer();
         let root = root(&signer);
         let a = signer.subkeys()[0].clone();
         // C1: newer than the root (an extra subkey), subkey A still valid.
-        signer.add_signing_subkey_at(3650, SystemTime::now() - 30 * day);
+        signer.add_signing_subkey_at(3650, now - 30 * day);
         let c1 = signer.public();
         // C2: A revoked (leaked), B added.
-        signer.revoke_subkey_at(&a, SystemTime::now() - 20 * day);
-        let b = signer.add_signing_subkey_at(3650, SystemTime::now() - 20 * day);
+        signer.revoke_subkey_at(&a, now - 20 * day);
+        let b = signer.add_signing_subkey_at(3650, now - 20 * day);
         let c2 = signer.public();
         let d = dir("cert-rollback");
         let files = Files::new(&d);

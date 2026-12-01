@@ -4,6 +4,7 @@
 mod drag;
 mod movement;
 pub mod noactivate;
+mod surface;
 use crate::config::{Overlay, Placement};
 use anyhow::{Context, Result};
 pub use drag::drag;
@@ -13,6 +14,7 @@ use std::{
     sync::{Mutex, OnceLock},
     time::{Duration, Instant},
 };
+pub use surface::prepare;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize};
 
 /// Logical size before the view reports a measurement.
@@ -399,7 +401,7 @@ pub fn apply(app: &AppHandle, prefs: &Overlay) -> Result<()> {
 }
 fn apply_main(app: &AppHandle, prefs: &Overlay) -> Result<()> {
     clear_background(app);
-    // Keep the normal managed window type: Mutter forbids moving notification windows.
+    // The utility type set before first show remains managed and draggable.
     position(app, prefs)?;
     let window = app
         .get_webview_window("overlay")
@@ -744,8 +746,15 @@ pub fn set_size(
     let Some(next) = accept_size(width, height, revision, instance)? else {
         return Ok(false);
     };
-    runtime().size = Some(next);
-    position(app, prefs)?;
+    let previous = runtime().size.replace(next);
+    if let Err(error) = position(app, prefs) {
+        // Keep a failed native request retryable with the frontend's next revision.
+        let mut rt = runtime();
+        if rt.layout_revision == revision && rt.layout_instance == instance {
+            rt.size = previous;
+        }
+        return Err(error);
+    }
     Ok(true)
 }
 /// Pure validation for `set_size`; also records the revision.
