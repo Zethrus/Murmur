@@ -48,7 +48,8 @@ Local logs, screenshots and synthetic profiles are under the ignored directory
 | Frontend build | TypeScript, token check, protocol check and Vite passed |
 | Token validator self-tests | 20 passed |
 | Rust overlay tests, default features | 37 passed |
-| Full Rust suite, default features | 307 passed, 1 unrelated failure, 3 ignored; see below |
+| Full Rust application suite, default features | 308 passed, 3 ignored after the CI fixture correction below |
+| Full Rust application suite, without default features | 308 passed, 2 ignored after the CI fixture correction |
 | Native WebKitGTK renderer | 60 state/theme/scale cases passed at device pixel ratio 1, and again at 2 |
 | Packaged executable, idle pill | 20 drags, held pause, focus, deferred resize, hide/show, restart and preset passed |
 | Packaged executable, idle icon at 90%, rounded-corners extension active | No visible surrounding frame; utility type, movement, no-focus and 20 drags verified; resize/hide/show passed; existing restart offset reproduced |
@@ -93,7 +94,9 @@ npm run test:ui
 npm run build
 npm run test:tokens
 xvfb-run -a cargo test --manifest-path src-tauri/Cargo.toml --release \
-  --bin murmur --features custom-protocol overlay
+  --bin murmur --features custom-protocol
+xvfb-run -a cargo test --manifest-path src-tauri/Cargo.toml --release \
+  --bin murmur --no-default-features --features custom-protocol
 
 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a /usr/bin/python3 scripts/test-overlay-surface.py
 GDK_SCALE=2 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a \
@@ -113,7 +116,7 @@ cargo check --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-gnu 
   --release --no-default-features
 ```
 
-## Known limits and separate failures
+## Known limits and CI follow-up
 
 - The icon drag test detects a pre-existing restart placement error near the
   right screen edge after changing scale from 90% to 120%. Both the installed
@@ -122,11 +125,14 @@ cargo check --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-gnu 
   without the extension. The test intentionally remains failing for that case;
   this change does not claim to fix it. Baseline and changed-build evidence:
   `installed-icon-restart/`, `deb-icon-plain/`, `deb-icon-rounded-debug/`.
-- `components::catalog::tests::older_certificate_cannot_undo_a_subkey_revocation`
-  fails because its fixed manifest signing time is November 6, 2026, while a
-  subkey is generated at the current time minus 20 days (November 11 on this run).
-  The verifier reports no binding signature at the older signing time. This test
-  and certificate code were not changed.
+- The initial full suite and Linux CI failed in
+  `components::catalog::tests::older_certificate_cannot_undo_a_subkey_revocation`:
+  its manifest signing time was fixed at November 6, 2026, but a subkey was
+  generated at the current time minus 20 days (November 11 on this run). The
+  catalog certificate fixtures now derive their creation and rollback-scenario
+  update timestamps from the same fixed clock as the manifest. The targeted
+  regression passes, including its existing online/offline revocation and
+  certificate-rollback assertions. The correction changes test setup only.
 - Windows compilation checks exclude the default Enhance backend. A Windows
   desktop/package test is still required to establish visual and interaction
   parity in WebView2. Linux results and compilation do not prove that parity.
