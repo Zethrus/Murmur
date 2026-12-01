@@ -51,6 +51,8 @@ body[data-window="overlay"] #app[data-idle="icon"] { padding: var(--idle-icon-ca
 #app[data-held="true"] .pill:has(.held:not([hidden])) { width: var(--suggestion-w); min-width: var(--suggestion-min-w); max-width: var(--suggestion-w); border-radius: var(--suggestion-radius); align-items: stretch; }
 .held-title { margin: 0; font-size: var(--suggestion-title-size); font-weight: var(--suggestion-title-weight); letter-spacing: var(--suggestion-title-tracking); color: var(--text-muted); text-transform: uppercase; }
 .held-text { margin: 0; max-height: var(--suggestion-text-max-h); overflow: auto; padding: var(--suggestion-text-inset); border-radius: var(--suggestion-text-radius); font-size: var(--suggestion-text-size); font-weight: var(--body-weight); line-height: var(--suggestion-text-height); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+body[data-window="overlay"] :is(.suggestion-text, .held-text) { scrollbar-color: var(--border) var(--overlay-canvas-bg); }
+body[data-window="overlay"] :is(.suggestion-text, .held-text)::-webkit-scrollbar-track { background: var(--overlay-canvas-bg); }
 .held-origin, .held-message { margin: 0; font-size: var(--suggestion-message-size); color: var(--text-muted); font-weight: var(--body-weight); }
 .held-actions { display: flex; justify-content: flex-end; gap: var(--suggestion-actions-gap); }
 .overlay-button { min-height: var(--overlay-button-h); padding: var(--overlay-button-inset); border-radius: var(--overlay-button-radius); border: var(--control-border); background: var(--surface-raised); font-size: var(--overlay-button-size); font-weight: var(--overlay-button-weight); cursor: pointer; transition: border-color var(--overlay-button-motion), background var(--overlay-button-motion); }

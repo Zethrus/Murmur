@@ -24,13 +24,15 @@ Tauri's [shadow setting](https://v2.tauri.app/reference/config/#shadow) is unsup
 on Linux; the application already disabled it where supported.
 
 Shared CSS removes the surrounding panel backgrounds, borders, shadows and
-backdrop filters, including transcript subpanels. Button rules are unchanged.
-Unused surface tokens are removed.
+backdrop filters, including transcript subpanels and scrollbar tracks. Scrollbar
+thumbs and button rules are unchanged. Unused surface tokens are removed.
 
 The sizing reporter now retries failed IPC requests twice, ignores superseded
 responses and cancels retries on teardown. A persistent failure is logged and
 does not prevent later measurements from recovering. Rust restores the previous
-cached size if applying the new geometry returns an error. Idle collapse also
+cached size if applying the new geometry returns an error. Every retry advances
+the revision because failed revisions are still consumed; this contract is
+documented beside the bridge command. Idle collapse also
 measures explicitly. The failed-request caching bug was reproduced by a regression
 test; it was not proven to be the cause of the original installation's oversized
 native window.
@@ -47,7 +49,7 @@ Local logs, screenshots and synthetic profiles are under the ignored directory
 | Token validator self-tests | 20 passed |
 | Rust overlay tests, default features | 37 passed |
 | Full Rust suite, default features | 307 passed, 1 unrelated failure, 3 ignored; see below |
-| Native WebKitGTK renderer | 48 state/theme/scale cases passed at device pixel ratio 1, and again at 2 |
+| Native WebKitGTK renderer | 60 state/theme/scale cases passed at device pixel ratio 1, and again at 2 |
 | Packaged executable, idle pill | 20 drags, held pause, focus, deferred resize, hide/show, restart and preset passed |
 | Packaged executable, idle icon at 90%, rounded-corners extension active | No visible surrounding frame; utility type, movement, no-focus and 20 drags verified; resize/hide/show passed; existing restart offset reproduced |
 | Installed Ubuntu package | Replaced 0.5.0 locally, restarted and verified the matching executable hash, a compact 47 × 40 idle window, utility type, move permission and no-focus policy |
@@ -58,8 +60,10 @@ The renderer test uses the real TypeScript/CSS with synthetic IPC in WebKitGTK,
 resizes an actual GTK window and checks viewport convergence and panel geometry.
 It covers light/dark themes, overlay scales 90%/100%/150%, idle waveform,
 listening preview, transcribing, done, error, rewrite actions, held transcript
-actions and return to idle. It verifies transparent surrounding surfaces and
-the fills/borders of every visible action button.
+actions and return to idle. Overflowing rewrite/held transcripts additionally
+prove that scrolling works and both standard and WebKit scrollbar tracks stay
+transparent. The overflow test reproduced an opaque track before the review fix.
+All cases verify surrounding surfaces and the fills/borders of visible buttons.
 
 The native package test runs the executable extracted from
 `src-tauri/target/release/bundle/deb/Murmur_0.5.1_amd64.deb`, not a development server.
@@ -68,10 +72,10 @@ Murmur was restarted. Live window properties and a screenshot confirmed the
 compact waveform without the surrounding frame. No release was published.
 
 Package SHA-256:
-`45fa42e82e6c36ea94d2198703b40f49c076530df521acc9a2d45750b046839c`
+`483eefcf027cef14f8821f5da055f0b06d17b687e2d445290a62dab9eef08604`
 
 Executable SHA-256:
-`ef01b28023602027fed9cbc88d8c06ead73aaaefe9024d2106a56bf60854af09`
+`9c7da809dd0ce144c688f5df3710958532ae6d789b3bda03b3080c1464f05e11`
 
 ## Reproduce
 

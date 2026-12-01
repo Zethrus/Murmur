@@ -41,7 +41,7 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const assert = (ok, message) => { if (!ok) throw new Error(message); };
 const clear = color => color === "transparent" || /rgba\\([^)]*,\\s*0\\)$/.test(color);
 let revision = 0;
-async function inspect(name, buttons = false) {
+async function inspect(name, buttons = false, scrollSelector) {
   await pause(120);
   for (const selector of [".pill", ".suggestion-text", ".held-text"]) {
     const element = root.querySelector(selector), style = getComputedStyle(element);
@@ -50,6 +50,16 @@ async function inspect(name, buttons = false) {
     assert([style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth].every(n => parseFloat(n) === 0), name + ": panel border");
     assert(!style.backdropFilter || style.backdropFilter === "none", name + ": backdrop filter");
     assert(!style.webkitBackdropFilter || style.webkitBackdropFilter === "none", name + ": WebKit backdrop filter");
+  }
+  if (scrollSelector) {
+    const element = root.querySelector(scrollSelector), style = getComputedStyle(element);
+    assert(element.scrollHeight > element.clientHeight, name + ": transcript did not overflow");
+    element.scrollTop = element.scrollHeight;
+    assert(element.scrollTop > 0, name + ": transcript cannot scroll");
+    if (CSS.supports("scrollbar-color", "red transparent")) {
+      assert(clear(style.scrollbarColor), name + ": opaque scrollbar track");
+    }
+    assert(clear(getComputedStyle(element, "::-webkit-scrollbar-track").backgroundColor), name + ": opaque WebKit scrollbar track");
   }
   if (buttons) {
     const visible = [...root.querySelectorAll("button")].filter(b => b.getBoundingClientRect().width > 0);
@@ -74,6 +84,7 @@ async function inspect(name, buttons = false) {
   await mountOverlay(root);
   const {config, snapshot, emit} = window.testOverlay;
   const update = extra => emit("overlay-update", {...snapshot, ...extra, revision: ++revision});
+  const longText = "A long synthetic transcript that should scroll without an opaque track. ".repeat(40);
   for (const theme of ["light", "dark"]) for (const scale of [0.9, 1, 1.5]) {
     config.general.theme = theme; config.overlay.scale = scale;
     emit("config", structuredClone(config)); update({dictation_state: "idle"}); await pause(1600);
@@ -84,10 +95,16 @@ async function inspect(name, buttons = false) {
     update({dictation_state: "transcribing"}); await inspect(prefix + "transcribing");
     update({dictation_state: "done"}); await inspect(prefix + "done");
     update({dictation_state: "error"}); await inspect(prefix + "error");
-    update({dictation_state: "idle", enhancement: {...snapshot.enhancement, phase: "ready", dictation_id: "test", suggestion_id: "suggestion", original_text: "Synthetic text", proposed_text: "Synthetic rewritten text", acceptance_mode: "clipboard"}});
+    const rewrite = {...snapshot.enhancement, phase: "ready", dictation_id: "test", suggestion_id: "suggestion", original_text: "Synthetic text", proposed_text: "Synthetic rewritten text", acceptance_mode: "clipboard"};
+    update({dictation_state: "idle", enhancement: rewrite});
     await inspect(prefix + "rewrite", true);
-    update({dictation_state: "idle", held: {kind: "held", id: "held", text: "Synthetic held transcript", origin_app: "Test editor", message: null, expires_at: null}});
+    update({dictation_state: "idle", enhancement: {...rewrite, proposed_text: longText}});
+    await inspect(prefix + "rewrite-overflow", true, ".suggestion-text");
+    const held = {kind: "held", id: "held", text: "Synthetic held transcript", origin_app: "Test editor", message: null, expires_at: null};
+    update({dictation_state: "idle", held});
     await inspect(prefix + "held", true);
+    update({dictation_state: "idle", held: {...held, text: longText}});
+    await inspect(prefix + "held-overflow", true, ".held-text");
     update({dictation_state: "idle"}); await pause(1600); await inspect(prefix + "idle-again");
   }
   window.webkit.messageHandlers.result.postMessage(JSON.stringify({devicePixelRatio, passed: results}));
