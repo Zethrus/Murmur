@@ -81,7 +81,7 @@ def stop(process):
             process.wait()
 
 
-def exercise(executable, evidence):
+def exercise(executable, evidence, idle_view='pill', scale=1.0, extension=None):
     processes = []
 
     def spawn(args, name):
@@ -92,7 +92,7 @@ def exercise(executable, evidence):
 
     config = Path(os.environ['XDG_CONFIG_HOME']) / 'murmur/config.toml'
     config.parent.mkdir(parents=True, exist_ok=True)
-    config.write_text('[general]\nautostart=false\n[overlay]\nidle_view="pill"\n'
+    config.write_text(f'[general]\nautostart=false\n[overlay]\nidle_view="{idle_view}"\nscale={scale}\n'
                       '[sounds]\nenabled=false\n[companion]\nsource="phone"\n')
 
     def prefs():
@@ -124,11 +124,21 @@ def exercise(executable, evidence):
         'os': Path('/etc/os-release').read_text(),
     }, indent=2) + '\n')
     try:
+        if extension:
+            run('gsettings', 'set', 'org.gnome.shell', 'enabled-extensions', json.dumps([extension]))
         wm = spawn(['gnome-shell', '--x11', '--sm-disable', '--mode=user'], 'gnome')
         wait_for(lambda: 'window id #' in run('xprop', '-root', '_NET_SUPPORTING_WM_CHECK'),
                  'GNOME did not start')
         assert wm.poll() is None
         time.sleep(1)
+        if extension:
+            def active_extension():
+                result = subprocess.run(['gnome-extensions', 'info', extension],
+                                        capture_output=True, text=True, timeout=10)
+                return result.stdout if result.returncode == 0 and 'State: ACTIVE' in result.stdout else None
+
+            info = wait_for(active_extension, 'Rounded Window Corners extension did not activate')
+            (evidence / 'extension.txt').write_text(info)
         run('xdotool', 'key', 'Escape')
         spawn(['/usr/bin/python3', '-c', TARGET], 'target')
         target = wait_for(lambda: window_named('Murmur drag test target'), 'Target window missing')
@@ -145,24 +155,30 @@ def exercise(executable, evidence):
         print('Initial native geometry:', geometry(window), flush=True)
         print(run('xprop', '-id', window, 'WM_NORMAL_HINTS'), flush=True)
         # A compact idle view proves that the frontend loaded and reported its size.
-        wait_for(lambda: geometry(window)['WIDTH'] < 250, 'Frontend did not size the idle overlay', 45)
+        compact_width = 100 if idle_view == 'icon' else 250
+        wait_for(lambda: geometry(window)['WIDTH'] < compact_width, 'Frontend did not size the idle overlay', 45)
+        if shutil.which('import'):
+            run('import', '-window', 'root', str(evidence / 'idle-desktop.png'))
         run('xdotool', 'windowactivate', target)
         wait_for(lambda: active_window() == target, 'Target did not get focus')
         properties = run('xprop', '-id', window, '_NET_WM_WINDOW_TYPE', '_NET_WM_ALLOWED_ACTIONS',
                          'WM_HINTS', '_NET_WM_STATE')
         (evidence / 'window-properties.txt').write_text(properties)
         assert '_NET_WM_ACTION_MOVE' in properties
-        assert '_NET_WM_WINDOW_TYPE_NOTIFICATION' not in properties
+        assert '_NET_WM_WINDOW_TYPE_UTILITY' in properties
         assert 'Client accepts input or input focus: False' in properties
         assert '_NET_WM_STATE_ABOVE' in properties and '_NET_WM_STATE_SKIP_TASKBAR' in properties
 
         work_area = [int(value) for value in re.findall(r'\d+',
                      run('xprop', '-root', '_NET_WORKAREA').split('=', 1)[1])][:4]
 
+        def grip_offset(rect):
+            return rect['WIDTH'] // 2 if idle_view == 'icon' else round(40 * prefs().get('scale', 1))
+
         def begin_drag():
             before = geometry(window)
             # Center of the 24px grip in the compact idle pill, including canvas/pill padding.
-            run('xdotool', 'mousemove', str(before['X'] + 40), str(before['Y'] + before['HEIGHT'] // 2))
+            run('xdotool', 'mousemove', str(before['X'] + grip_offset(before)), str(before['Y'] + before['HEIGHT'] // 2))
             run('xdotool', 'mousedown', '1')
             time.sleep(.15)
             return before
@@ -176,7 +192,7 @@ def exercise(executable, evidence):
                 x, y = [(left, top), (left + width - before['WIDTH'], top),
                         (left, top + height - before['HEIGHT']),
                         (left + width - before['WIDTH'], top + height - before['HEIGHT'])][index - 16]
-            run('xdotool', 'mousemove', str(x + 40), str(y + before['HEIGHT'] // 2))
+            run('xdotool', 'mousemove', str(x + grip_offset(before)), str(y + before['HEIGHT'] // 2))
             if index == 0:
                 time.sleep(1.2)
                 assert prefs().get('position', 'bottom-center') == 'bottom-center', 'Saved while button held'
@@ -192,7 +208,7 @@ def exercise(executable, evidence):
 
         # Resize during a held drag must wait for release and preserve the new anchor.
         before = begin_drag()
-        run('xdotool', 'mousemove', str(before['X'] - 60 + 40), str(before['Y'] - 50 + before['HEIGHT'] // 2))
+        run('xdotool', 'mousemove', str(before['X'] - 60 + grip_offset(before)), str(before['Y'] - 50 + before['HEIGHT'] // 2))
         time.sleep(.2)
         held = geometry(window)
         update_overlay('scale', 1.2)
@@ -217,16 +233,17 @@ def exercise(executable, evidence):
         stop(app)
         app = spawn([str(executable), '--background'], 'murmur-restart')
         window = wait_for(lambda: window_named('Murmur Overlay'), 'Restart did not reveal overlay', 45)
-        wait_for(lambda: geometry(window)['WIDTH'] < 250, 'Restart frontend did not load', 45)
+        wait_for(lambda: all(geometry(window)[k] == final[k] for k in ['WIDTH', 'HEIGHT']),
+                 'Restart overlay did not settle to its previous size', 45)
         time.sleep(.5)
         restarted = geometry(window)
-        assert all(abs(restarted[k] - final[k]) <= 2 for k in ['X', 'Y']), 'Restart lost placement'
+        assert all(abs(restarted[k] - final[k]) <= 2 for k in ['X', 'Y']), ('Restart lost placement', final, restarted, prefs())
         evidence_rows.append({'hide_show_and_restart': 'passed', 'position': restarted})
 
         # Explicit preset during a native grab wins after release, without
         # fighting the compositor or persisting the cancelled movement.
         before = begin_drag()
-        run('xdotool', 'mousemove', str(before['X'] - 100 + 40), str(before['Y'] - 100 + before['HEIGHT'] // 2))
+        run('xdotool', 'mousemove', str(before['X'] - 100 + grip_offset(before)), str(before['Y'] - 100 + before['HEIGHT'] // 2))
         time.sleep(.2)
         held = geometry(window)
         update_overlay('position', 'bottom-center')
@@ -255,13 +272,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('executable', type=Path)
     parser.add_argument('--evidence', type=Path)
+    parser.add_argument('--idle-view', choices=['icon', 'pill'], default='pill')
+    parser.add_argument('--scale', type=float, default=1.0)
+    parser.add_argument('--rounded-extension', type=Path,
+                        help='Installed Rounded Window Corners extension to copy into the isolated profile')
     parser.add_argument('--session', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
     executable = args.executable.resolve()
     evidence = args.evidence.resolve() if args.evidence else Path(tempfile.mkdtemp(prefix='murmur-overlay-test-'))
     evidence.mkdir(parents=True, exist_ok=True)
     if args.session:
-        exercise(executable, evidence)
+        extension = json.loads((args.rounded_extension / 'metadata.json').read_text())['uuid'] if args.rounded_extension else None
+        exercise(executable, evidence, args.idle_view, args.scale, extension)
         return
     print('Evidence:', evidence, flush=True)
     with tempfile.TemporaryDirectory(prefix='murmur-overlay-profile-') as directory:
@@ -273,17 +295,31 @@ def main():
             env[key] = str(path)
         env.update(GDK_BACKEND='x11', LIBGL_ALWAYS_SOFTWARE='1', NO_AT_BRIDGE='1',
                    GSETTINGS_BACKEND='memory', GNOME_SHELL_SESSION_MODE='user')
+        extra = []
+        if args.rounded_extension:
+            extension = args.rounded_extension.resolve()
+            uuid = json.loads((extension / 'metadata.json').read_text())['uuid']
+            copied = Path(env['XDG_DATA_HOME']) / 'gnome-shell/extensions' / uuid
+            shutil.copytree(extension, copied)
+            env['GSETTINGS_BACKEND'] = 'keyfile'
+            extra = ['--rounded-extension', str(copied)]
         bus = profile / 'bus.conf'
         bus.write_text(BUS_CONFIG)
+        # GNOME's extension-info service requires session service activation.
+        session_bus = ['dbus-run-session'] if args.rounded_extension else ['dbus-run-session', '--config-file=' + str(bus)]
         try:
             subprocess.run(['xvfb-run', '-a', '-s', '-screen 0 1280x800x24 -ac +extension GLX +render -noreset',
-                            'dbus-run-session', '--config-file=' + str(bus), '--', sys.executable,
-                            str(Path(__file__).resolve()), str(executable), '--session', '--evidence', str(evidence)],
+                            *session_bus, '--', sys.executable,
+                            str(Path(__file__).resolve()), str(executable), '--session', '--evidence', str(evidence),
+                            '--idle-view', args.idle_view, '--scale', str(args.scale), *extra],
                            env=env, check=True, timeout=180)
         finally:
             log = profile / 'xdg_data_home/murmur/murmur.log'
             if log.exists():
                 (evidence / 'application.log').write_bytes(log.read_bytes())
+            config = profile / 'xdg_config_home/murmur/config.toml'
+            if config.exists():
+                (evidence / 'preferences.toml').write_bytes(config.read_bytes())
 
 
 if __name__ == '__main__':

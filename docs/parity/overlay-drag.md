@@ -7,8 +7,9 @@ reproduction target; Windows native validation follows when its build is availab
 ## Causes and changes
 
 - The Linux shadow workaround assigned `GDK_WINDOW_TYPE_HINT_NOTIFICATION`.
-  GNOME/Mutter 46 treats notifications as nonmovable. The overlay now retains its
-  normal managed window type, with focus disabled, always-on-top and skip-taskbar
+  GNOME/Mutter 46 treats notifications as nonmovable. The drag fix restored a
+  normal managed window; the later [transparency fix](overlay-transparency.md)
+  uses a managed utility window, with focus disabled, always-on-top and skip-taskbar
   properties intact. See [Mutter's window policy](https://github.com/GNOME/mutter/blob/46.0/src/core/window.c)
   and [X11 move handling](https://github.com/GNOME/mutter/blob/46.0/src/x11/window-x11.c).
 - WebKitGTK's pointer-event sequence did not reliably recover after the compositor

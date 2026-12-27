@@ -438,6 +438,49 @@ test("measured overlay size is reported once per change with increasing layout r
   assert.ok(sizes[0].layoutInstance);assert.equal(sizes[0].layoutInstance,sizes[1].layoutInstance);
   h.unload();assert.equal(h.observers.live.size,0);assert.equal([...h.events.values()].reduce((n,s)=>n+s.size,0),0);
 });
+test("a failed overlay size report retries without another layout change",async()=>{
+  let attempts=0;
+  const h=await overlay({set_overlay_size:async()=>{if(++attempts===1)throw new Error("Native resize unavailable");}});
+  h.root.querySelector(".pill").rect={width:44,height:32};h.observers.trigger();await settle();
+  assert.equal(attempts,1);h.timers.tick(100);await settle();
+  assert.equal(attempts,2,"a static idle icon must recover from a failed size report");
+  const sizes=h.calls.filter(c=>c.name==="set_overlay_size").map(c=>c.args);
+  assert.equal(sizes[1].width,sizes[0].width);assert.ok(sizes[1].layoutRevision>sizes[0].layoutRevision);
+  h.timers.tick(500);await settle();assert.equal(attempts,2);h.unload();
+});
+test("overlay size retries are bounded, reported, and can recover on a later measurement",async()=>{
+  const h=await harness(),{sizeReporter}=await h.module("overlay/sizing.ts");
+  let attempts=0,available=false;const failures=[],acknowledged=[];
+  const reporter=sizeReporter(async()=>{attempts++;if(!available)throw new Error("Resize failed");},
+    revision=>acknowledged.push(revision),error=>failures.push(String(error)));
+  reporter.report({width:52,height:40});await settle();
+  for(let i=0;i<2;i++){h.timers.tick(100);await settle();}
+  assert.equal(attempts,3);assert.deepEqual(failures,["Error: Resize failed"]);
+  h.timers.tick(1000);await settle();assert.equal(attempts,3);
+  available=true;reporter.report({width:52,height:40});await settle();
+  assert.equal(attempts,4);assert.deepEqual(acknowledged,[4]);reporter.dispose();
+});
+test("new overlay measurements supersede failed requests and their scheduled retries",async()=>{
+  const h=await harness(),{sizeReporter}=await h.module("overlay/sizing.ts");
+  const pending=[],acknowledged=[];
+  const reporter=sizeReporter((size,revision)=>new Promise((resolve,reject)=>pending.push({size,revision,resolve,reject})),
+    revision=>acknowledged.push(revision),()=>assert.fail("superseded failure was reported"));
+  reporter.report({width:500,height:160});reporter.report({width:52,height:40});
+  pending[0].reject(new Error("Stale request"));pending[1].resolve();await settle();
+  h.timers.tick(1000);await settle();assert.equal(pending.length,2);assert.deepEqual(acknowledged,[2]);
+  reporter.report({width:200,height:64});pending[2].reject(new Error("Temporary failure"));await settle();
+  reporter.report({width:52,height:40});pending[3].resolve();await settle();
+  h.timers.tick(1000);await settle();assert.equal(pending.length,4);assert.deepEqual(acknowledged,[2,4]);reporter.dispose();
+});
+test("unloading the overlay cancels size retries and prevents new reports",async()=>{
+  const h=await harness(),{sizeReporter}=await h.module("overlay/sizing.ts");
+  let attempts=0,reject;
+  const reporter=sizeReporter(()=>{attempts++;return new Promise((_,fail)=>{reject=fail;});},
+    ()=>assert.fail("acknowledged after disposal"),()=>assert.fail("failure after disposal"));
+  reporter.report({width:52,height:40});reject(new Error("Temporary failure"));await settle();reporter.dispose();
+  h.timers.tick(1000);await settle();assert.equal(attempts,1);
+  reporter.report({width:200,height:64});assert.equal(attempts,1);
+});
 
 test("native drag owns the gesture until completion and defers idle hiding",async()=>{
   let release;const h=await overlay({startOverlayDrag:()=>new Promise(resolve=>{release=resolve;})},"hidden");

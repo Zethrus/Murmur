@@ -1,7 +1,8 @@
 import {call, on, startOverlayDrag, type Config, type DictationState, type Enhancement, type Events, type IdleView, type OverlaySnapshot} from "../bridge";
 import {heldPanel} from "./held";
 import {pressWithoutFocus} from "./no-focus";
-import {cssLength, isNewer, sizeChanged, windowSize, type Size} from "./layout";
+import {cssLength, isNewer, windowSize} from "./layout";
+import {sizeReporter} from "./sizing";
 
 const NONE: Enhancement = {phase:"none",dictation_id:null,suggestion_id:null,original_text:null,proposed_text:null,acceptance_mode:"unavailable",message:null,expires_at:null};
 const COPIED = "Copied. Select the original dictation and paste to replace it.";
@@ -71,7 +72,7 @@ export async function mountOverlay(root: HTMLElement): Promise<void> {
   const collapse = (): void => {
     if (dragging || active(enhancement) || held.active()) return;
     const view = idleView();
-    if (view === "icon") { root.dataset.idle = "icon"; pill.title = "Drag to move"; pill.hidden = !config?.overlay.enabled; reportSettledIcon(); return; }
+    if (view === "icon") { root.dataset.idle = "icon"; pill.title = "Drag to move"; pill.hidden = !config?.overlay.enabled; reportSettledIcon(); measure(); return; }
     expand(); if (view === "hidden") pill.hidden = true;
   };
   const scheduleCollapse = (ms: number): void => { clearTimeout(timer); timer = setTimeout(collapse,ms); };
@@ -82,7 +83,7 @@ export async function mountOverlay(root: HTMLElement): Promise<void> {
     document.documentElement.style.setProperty("--overlay-scale",String(next.overlay.scale)); root.dataset.position = next.overlay.position;
     root.dataset.preview = String(next.overlay.show_preview); render(state);
     if (viewChanged && state === "idle") collapse(); // a Settings change applies at once
-    reported = undefined; void Promise.resolve().then(()=>measure());
+    void Promise.resolve().then(()=>measure(true));
   };
   /** Suggestion view; never hides the overlay while a rewrite is pending, ready, accepting or reporting. */
   const renderEnhancement = (): void => {
@@ -206,17 +207,19 @@ export async function mountOverlay(root: HTMLElement): Promise<void> {
 
   // Report the rendered surface size; Rust clamps it to the work area and keeps the placement anchor.
   const layoutInstance = `${Date.now()}-${Math.random()}`;
-  let layoutRevision = 0, reported: Size | undefined;
-  const measure = (): void => {
+  let layoutRevision = 0;
+  const sizes = sizeReporter((size, revision) => {
+    layoutRevision = revision;
+    return call("set_overlay_size", {...size, layoutRevision: revision, layoutInstance});
+  }, revision => {
+    qaSizeAcknowledged = revision; reportViewportSample();
+  }, error => console.warn("Could not resize the overlay after three attempts", error));
+  disposers.push(() => sizes.dispose());
+  const measure = (force = false): void => {
     if (disposed || pill.hidden) return; const box = pill.getBoundingClientRect(); if (!(box.width > 0 && box.height > 0)) return;
     const style = window.getComputedStyle(root);
     const next = windowSize({width:box.width,height:box.height},{top:cssLength(style.paddingTop),right:cssLength(style.paddingRight),bottom:cssLength(style.paddingBottom),left:cssLength(style.paddingLeft)});
-    if (!sizeChanged(reported,next)) return; reported = next;
-    const requestedRevision = ++layoutRevision;
-    void call("set_overlay_size",{width:next.width,height:next.height,layoutRevision:requestedRevision,layoutInstance})
-      .then(()=>{ if (!disposed && requestedRevision === layoutRevision) {
-        qaSizeAcknowledged = requestedRevision; reportViewportSample();
-      } }).catch(()=>{});
+    sizes.report(next, force);
   };
   const Observer = (globalThis as {ResizeObserver?: typeof ResizeObserver}).ResizeObserver;
   if (Observer) { const observer = new Observer(()=>measure()); observer.observe(root); observer.observe(pill); disposers.push(()=>observer.disconnect()); }
